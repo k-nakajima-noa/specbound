@@ -182,7 +182,7 @@ AIエージェントは、DBのマイグレーションを書く。テーブル�
 | `.specbound/data/種類-ULID.json` | 管理データ（1件ごとに1つ） | specbound だけ |
 | `docs/design/README.md` | 基本設計書 | specbound だけ |
 | `docs/design/機能ID.md` | 詳細設計書（機能ごとに1つ） | specbound だけ |
-| `~/.cache/specbound/` | DBスキーマの読み取り結果のキャッシュ（リポジトリの外） | specbound だけ |
+| OSのキャッシュディレクトリ（Linux は `$XDG_CACHE_HOME`、未設定の場合は `~/.cache`。macOS は `~/Library/Caches`。Windows は `%LOCALAPPDATA%`）の下の `specbound` | DBスキーマの読み取り結果のキャッシュ（リポジトリの外） | specbound だけ |
 
 このほかに読むのは、プロジェクトにもともと必要なOpenAPIとDBのマイグレーション、テスト結果（JUnit XML）、テストのソースコードだけとする。
 
@@ -422,8 +422,8 @@ openapi: openapi.yaml
 database:
   dialect: postgresql            # postgresql / mysql / sqlite
   ddl:
-    files: drizzle/**/*.sql      # ファイル名の順に適用する
-    # command: npx drizzle-kit export   # ファイルの代わりに、DDLを出力するコマンドも指定できる
+    files: migrations/**/*.sql   # ファイル名の順に適用する
+    # command: DDLを標準出力に出すコマンド   # ファイルの代わりに指定できる
   logical_names: {}              # SQLite の場合だけ使う（テーブルとカラムの論理名）
 auth:
   fields:                        # 認証済みユーザーの項目と型。処理仕様ファイルで :auth.項目名 として使う
@@ -436,7 +436,7 @@ events:
   external: [payment.succeeded]  # 外部から受け取るイベント
 tests:
   results: reports/**/*.xml      # テスト結果（JUnit XML）
-  sources: [src/**/*.test.ts, tests/**]
+  sources: [tests/**]           # テストのソースコード
 import:
   docs: [docs/old/**]            # 導入時に読み込む既存の設計書
 ```
@@ -898,7 +898,7 @@ import:
 - SQLite：組み込みの SQLite で同じように実行して読み取る。SQLite にはコメントの機能が無いため、論理名は設定ファイルの `database.logical_names` から取る
 - MySQL：実行できるデータベースを組み込めないため、SQLパーサーでCREATE文とALTER文を順に適用して読み取る。コメントも読み取る
 - ORMごとの読み取り処理は持たない。ORMのバージョンが上がるとDDLの出力方法が変わることがあるため、DDLのSQLファイルか、DDLを出力するコマンドを設定ファイルに書く
-- 組み込みの PostgreSQL の起動には1回あたり約12秒かかるため、読み取り結果をDDLのハッシュ値ごとに `~/.cache/specbound/` にキャッシュし、DDLが変わったときだけ読み直す。複数の worktree でキャッシュを共有しても問題は起きない
+- 読み取り結果は、DDLのハッシュ値ごとにキャッシュに保存し、DDLが変わったときだけ読み直す。キャッシュはハッシュ値ごとに分かれるため、複数の worktree で共有しても問題は起きない
 
 ### 7.3 変更履歴の記録
 
@@ -989,22 +989,19 @@ specbound には、AIエージェント向けのスキルを同梱する。形�
 
 ### 9.1 開発言語
 
-TypeScript で開発し、Bun で各OS向けの単一の実行ファイルにする。選定した理由は次のとおりで、いずれも実際に動作させて確認した。
-
-- PostgreSQL（PGlite）、SQLite（Bun に組み込まれたもの）、SMTソルバー（Z3）を1つの実行ファイルに含め、別のディレクトリにコピーして動作させられた。そのため、Node.js などがインストールされていない環境でも使える
-- その実行ファイルの中で、PostgreSQLとSQLiteのDDLを実行してカラムの定義を取得できた。掛け算を含む条件（単価×数量＝9,999）を満たす値を約1.1秒で求められた
-- 実行ファイルのサイズは、PGlite、SQLite、Z3を全て含めた試作で約179MBだった
+TypeScript で開発し、Bun で各OS向けの単一の実行ファイルにする。PostgreSQL（PGlite）、SQLite（Bun に組み込まれたもの）、SMTソルバー（Z3）を実行ファイルに含め、Node.js などをインストールしていない環境でも実行できるようにする。
 
 ### 9.2 使うライブラリ
 
-| 用途 | ライブラリ | 確認したこと |
-|---|---|---|
-| PostgreSQLのDDLの実行 | PGlite | テーブルとカラムのコメントを取得できる（Node.js 上で確認）。Drizzle の `drizzle-kit export` が出力したDDLを実行できる |
-| MySQLのDDLの解析 | node-sql-parser | CREATE文とALTER文を、コメントも含めて解析できる |
-| OpenAPIの検証 | @apidevtools/swagger-parser | OpenAPI 3.1 を検証し、`$ref` を展開できる |
-| YAMLの解析 | yaml | コメントを検出できる |
-| JSON Schema の検証 | Ajv | 定義されていない項目を検出できる |
-| 制約を満たす値の算出 | z3-solver | 上の9.1のとおり |
+| 用途 | ライブラリ |
+|---|---|
+| PostgreSQLのDDLの実行 | PGlite |
+| SQLiteのDDLの実行 | Bun に組み込まれた SQLite（`bun:sqlite`） |
+| MySQLのDDLの解析 | node-sql-parser |
+| OpenAPIの検証と `$ref` の展開 | @apidevtools/swagger-parser |
+| YAMLの解析 | yaml |
+| JSON Schema の検証 | Ajv |
+| 制約を満たす値の算出 | z3-solver |
 
 ### 9.3 配布方法
 
