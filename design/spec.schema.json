@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/k-nakajima-noa/specbound/design/definition.schema.json",
-  "title": "specbound 処理の定義",
+  "$id": "https://github.com/k-nakajima-noa/specbound/design/spec.schema.json",
+  "title": "specbound 処理仕様ファイル",
   "type": "object",
   "additionalProperties": false,
-  "required": ["process", "trigger", "steps"],
+  "required": ["function", "trigger", "steps"],
   "properties": {
-    "process": { "$ref": "#/$defs/identifier" },
+    "function": { "$ref": "#/$defs/identifier" },
     "trigger": {
       "type": "string",
       "pattern": "^((GET|POST|PUT|PATCH|DELETE) /\\S*|SCHEDULE '[^']+'|EVENT [A-Za-z][A-Za-z0-9_.-]*|INTERNAL)$"
