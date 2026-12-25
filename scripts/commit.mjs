@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fail, git, root, specbound } from './common.mjs';
 
 const top = root();
-const files = process.argv.slice(2).map((file) => path.relative(top, path.resolve(file)));
+const files = process.argv.slice(2);
 const message = readFileSync(0, 'utf8').replace(/^\uFEFF/, '').trim();
 if (!message) fail('Pass the commit message through standard input.');
 if (specbound(['next'], { stdio: ['ignore', 'ignore', 'inherit'] }) !== 0) {
@@ -20,13 +20,14 @@ for (const parent of ['.claude/skills', '.agents/skills']) {
   }
 }
 const known = (file) => existsSync(path.join(top, file)) || git(['ls-files', '--error-unmatch', '--', `:(literal)${file}`], { cwd: top }).status === 0;
-const add = (force, list) => {
+const add = (list, cwd, force = false) => {
   if (list.length === 0) return;
-  const result = git(['--literal-pathspecs', 'add', '--all', ...(force ? ['--force'] : []), '--', ...list], { cwd: top });
+  const result = git(['--literal-pathspecs', 'add', '--all', ...(force ? ['--force'] : []), '--', ...list], { cwd });
   if (result.status !== 0) fail(result.stderr.trim());
 };
-add(false, [...files, '.specbound']);
-add(true, own.filter(known));
+add(files, process.cwd());
+add(['.specbound'], top);
+add(own.filter(known), top, true);
 const merging = git(['rev-parse', '--quiet', '--verify', 'MERGE_HEAD']).status === 0;
 if (!merging && git(['diff', '--cached', '--quiet'], { cwd: top }).status === 0) {
   process.stdout.write('There is nothing to commit.\n');

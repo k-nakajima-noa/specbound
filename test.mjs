@@ -25,7 +25,7 @@ function repo(version = '1.2.0') {
   ok(sh('git', ['init', '-q', '-b', 'main'], dir));
   writeFileSync(path.join(dir, '.specbound/config.yaml'), `version: ${version}\r\ntests:\r\n  results: .specbound/test-results/**/*.xml\r\n`);
   writeFileSync(path.join(dir, '.gitignore'), '.claude/\n');
-  cpSync(path.join(here, 'scripts'), path.join(dir, '.claude/skills/specbound-design/scripts'), { recursive: true });
+  for (const name of readdirSync(path.join(here, 'scripts'))) put(dir, `.claude/skills/specbound-design/scripts/${name}`, readFileSync(path.join(here, 'scripts', name)));
   ok(script(dir, 'commit.mjs', ['.gitignore'], '最初')); return dir;
 }
 const put = (dir, file, text) => { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); };
