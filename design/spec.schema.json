@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/k-nakajima-noa/specbound/design/spec.schema.json",
+  "title": "specbound 処理仕様ファイル",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["function", "trigger"],
+  "properties": {
+    "function": { "$ref": "#/$defs/identifier" },
+    "trigger": {
+      "type": "string",
+      "pattern": "^((GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE) /\\S*|SCHEDULE '[^']+'|EVENT [A-Za-z][A-Za-z0-9_.-]*|INTERNAL)$"
+    },
+    "name": { "$ref": "#/$defs/text" },
+    "summary": { "$ref": "#/$defs/text" },
+    "input": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+      "additionalProperties": { "$ref": "#/$defs/input_type" }
+    },
+    "note": { "$ref": "#/$defs/text" },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "oneOf": [{ "$ref": "#/$defs/step" }, { "$ref": "#/$defs/transaction" }] }
+    }
+  },
+  "if": {
+    "required": ["trigger"],
+    "properties": { "trigger": { "type": "string", "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE) " } }
+  },
+  "then": {
+    "properties": { "name": false, "summary": false, "input": false }
+  },
+  "else": {
+    "required": ["name", "summary"],
+    "properties": { "name": true, "summary": true }
+  },
+  "$defs": {
+    "identifier": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+    "qualified": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*\\.[A-Za-z][A-Za-z0-9_]*$" },
+    "service_operation": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*\\..+$" },
+    "text": { "type": "string", "minLength": 1 },
+    "expr": { "type": "string", "minLength": 1 },
+    "scalar_type": {
+      "oneOf": [
+        { "enum": ["integer", "string", "boolean", "date", "date-time"] },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "multipleOf"],
+          "properties": { "type": { "const": "number" }, "multipleOf": { "type": "number", "exclusiveMinimum": 0 } }
+        }
+      ]
+    },
+    "input_type": {
+      "oneOf": [
+        { "$ref": "#/$defs/scalar_type" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "items"],
+          "properties": { "type": { "const": "array" }, "items": { "$ref": "#/$defs/scalar_type" } }
+        }
+      ]
+    },
+    "assignments": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+      "additionalProperties": { "$ref": "#/$defs/expr" }
+    },
+    "property_assignments": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "$ref": "#/$defs/expr" }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason"],
+      "properties": {
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "code": { "type": "string", "minLength": 1 },
+        "reason": { "$ref": "#/$defs/text" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "do"],
+      "properties": {
+        "text": { "$ref": "#/$defs/text" },
+        "do": { "$ref": "#/$defs/operations" }
+      }
+    },
+    "transaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["transaction"],
+      "properties": {
+        "transaction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["on_error", "steps"],
+          "properties": {
+            "on_error": { "$ref": "#/$defs/result" },
+            "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+          }
+        }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/authorize" },
+          { "$ref": "#/$defs/validate" },
+          { "$ref": "#/$defs/limit" },
+          { "$ref": "#/$defs/idempotent" },
+          { "$ref": "#/$defs/find" },
+          { "$ref": "#/$defs/calculate" },
+          { "$ref": "#/$defs/if" },
+          { "$ref": "#/$defs/for_each" },
+          { "$ref": "#/$defs/create" },
+          { "$ref": "#/$defs/update" },
+          { "$ref": "#/$defs/transition" },
+          { "$ref": "#/$defs/delete" },
+          { "$ref": "#/$defs/call" },
+          { "$ref": "#/$defs/publish" },
+          { "$ref": "#/$defs/run" },
+          { "$ref": "#/$defs/manual" },
+          { "$ref": "#/$defs/return" }
+        ]
+      }
+    },
+    "authorize": {
+      "type": "object", "additionalProperties": false, "required": ["authorize", "else"],
+      "properties": { "authorize": { "$ref": "#/$defs/expr" }, "else": { "$ref": "#/$defs/result" } }
+    },
+    "validate": {
+      "type": "object", "additionalProperties": false, "required": ["validate", "else"],
+      "properties": { "validate": { "$ref": "#/$defs/expr" }, "else": { "$ref": "#/$defs/result" } }
+    },
+    "limit": {
+      "type": "object", "additionalProperties": false, "required": ["limit", "per", "by", "else"],
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1 },
+        "per": { "type": "string", "pattern": "^[1-9][0-9]* (SECOND|MINUTE|HOUR|DAY)$" },
+        "by": { "$ref": "#/$defs/expr" },
+        "else": { "$ref": "#/$defs/result" }
+      }
+    },
+    "idempotent": {
+      "type": "object", "additionalProperties": false, "required": ["idempotent"],
+      "properties": { "idempotent": { "$ref": "#/$defs/expr" } }
+    },
+    "find": {
+      "type": "object", "additionalProperties": false, "required": ["find"],
+      "properties": {
+        "find": { "$ref": "#/$defs/identifier" },
+        "as": { "$ref": "#/$defs/identifier" },
+        "where": { "$ref": "#/$defs/expr" },
+        "order_by": {
+          "type": "array", "minItems": 1,
+          "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]* (ASC|DESC)$" }
+        },
+        "limit": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "$ref": "#/$defs/expr" }] },
+        "lock": { "type": "boolean" },
+        "on_none": { "$ref": "#/$defs/result" }
+      }
+    },
+    "calculate": {
+      "type": "object", "additionalProperties": false, "required": ["calculate"],
+      "properties": { "calculate": { "$ref": "#/$defs/assignments" } }
+    },
+    "if": {
+      "type": "object", "additionalProperties": false, "required": ["if", "then"],
+      "properties": {
+        "if": { "$ref": "#/$defs/expr" },
+        "then": { "$ref": "#/$defs/operations" },
+        "else_if": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["if", "then"],
+            "properties": { "if": { "$ref": "#/$defs/expr" }, "then": { "$ref": "#/$defs/operations" } }
+          }
+        },
+        "else": { "$ref": "#/$defs/operations" }
+      }
+    },
+    "for_each": {
+      "type": "object", "additionalProperties": false, "required": ["for_each", "in", "do"],
+      "properties": {
+        "for_each": { "$ref": "#/$defs/identifier" },
+        "in": { "$ref": "#/$defs/expr" },
+        "do": { "$ref": "#/$defs/operations" }
+      }
+    },
+    "create": {
+      "type": "object", "additionalProperties": false, "required": ["create"],
+      "properties": {
+        "create": { "$ref": "#/$defs/identifier" },
+        "as": { "$ref": "#/$defs/identifier" },
+        "set": { "$ref": "#/$defs/assignments" },
+        "on_duplicate": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["columns", "status", "reason"],
+            "properties": {
+              "columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/identifier" } },
+              "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+              "code": { "type": "string", "minLength": 1 },
+              "reason": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    },
+    "update": {
+      "type": "object", "additionalProperties": false, "required": ["update", "set"],
+      "properties": {
+        "update": { "$ref": "#/$defs/identifier" },
+        "set": { "$ref": "#/$defs/assignments" },
+        "where": { "$ref": "#/$defs/expr" },
+        "target": { "$ref": "#/$defs/identifier" }
+      }
+    },
+    "transition": {
+      "type": "object", "additionalProperties": false, "required": ["transition", "from", "to", "else"],
+      "properties": {
+        "transition": { "$ref": "#/$defs/qualified" },
+        "from": { "oneOf": [ { "type": "string", "minLength": 1 }, { "type": "integer" } ] },
+        "to": { "oneOf": [ { "type": "string", "minLength": 1 }, { "type": "integer" } ] },
+        "else": { "$ref": "#/$defs/result" },
+        "target": { "$ref": "#/$defs/identifier" }
+      }
+    },
+    "delete": {
+      "type": "object", "additionalProperties": false, "required": ["delete"],
+      "properties": { "delete": { "$ref": "#/$defs/identifier" }, "where": { "$ref": "#/$defs/expr" }, "target": { "$ref": "#/$defs/identifier" } }
+    },
+    "call": {
+      "type": "object", "additionalProperties": false, "required": ["call", "on_error", "on_timeout"],
+      "properties": {
+        "call": { "$ref": "#/$defs/service_operation" },
+        "as": { "$ref": "#/$defs/identifier" },
+        "with": { "$ref": "#/$defs/property_assignments" },
+        "retry": { "type": "integer", "minimum": 1 },
+        "on_error": { "$ref": "#/$defs/result" },
+        "on_timeout": { "$ref": "#/$defs/result" },
+        "on_rollback": {
+          "type": "object", "additionalProperties": false, "required": ["call"],
+          "properties": { "call": { "$ref": "#/$defs/service_operation" }, "with": { "$ref": "#/$defs/property_assignments" } }
+        }
+      }
+    },
+    "publish": {
+      "type": "object", "additionalProperties": false, "required": ["publish", "on_error"],
+      "properties": {
+        "publish": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$" },
+        "with": { "$ref": "#/$defs/assignments" },
+        "on_error": { "$ref": "#/$defs/result" }
+      }
+    },
+    "run": {
+      "type": "object", "additionalProperties": false, "required": ["run"],
+      "properties": { "run": { "$ref": "#/$defs/identifier" }, "as": { "$ref": "#/$defs/identifier" }, "with": { "$ref": "#/$defs/assignments" } }
+    },
+    "manual": {
+      "type": "object", "additionalProperties": false, "required": ["manual"],
+      "properties": { "manual": { "$ref": "#/$defs/text" } }
+    },
+    "return": {
+      "type": "object", "additionalProperties": false, "required": ["return"],
+      "properties": {
+        "return": {
+          "type": "object", "additionalProperties": false, "required": ["status"],
+          "properties": {
+            "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "code": { "type": "string", "minLength": 1 },
+            "schema": { "type": "string", "minLength": 1 },
+            "with": { "$ref": "#/$defs/property_assignments" },
+            "body": { "$ref": "#/$defs/expr" }
+          }
+        }
+      }
+    }
+  }
+}
