@@ -207,8 +207,8 @@ AIエージェントは、DBのマイグレーションを書く。テーブル�
 |---|---|---|
 | `.specbound/config.yaml` | 設定ファイル | `init` で作成し、AIエージェントが編集する |
 | `.specbound/.gitignore` | テスト結果を Git の管理から外し、specbound が作るファイルにだけ、ほかの `.gitignore` のパターンを当てはめない設定（内容は6.1の手順3） | `init` |
-| `.claude/skills/スキル名/` の下の `SKILL.md` と `references/` | スキル（Claude Code が読む場所） | `init` |
-| `.agents/skills/スキル名/` の下の `SKILL.md` と `references/` | スキル（Codex CLI、Gemini CLI など、`.agents/skills/` を読むAIエージェントが読む場所） | `init` |
+| `.claude/skills/スキル名/` の下の `SKILL.md`、`references/`、`scripts/` | スキル（Claude Code が読む場所） | `init` |
+| `.agents/skills/スキル名/` の下の `SKILL.md`、`references/`、`scripts/` | スキル（Codex CLI、Gemini CLI など、`.agents/skills/` を読むAIエージェントが読む場所） | `init` |
 | `.claude/agents/specbound-reviewer.md` | レビュー用のサブエージェントの定義（Claude Code が読む場所。内容は8.7） | `init` |
 | `.specbound/specs/機能ID.yaml` | 処理仕様ファイル（機能ごとに1つ） | AIエージェント |
 | `.specbound/data/種類-ULID.json` | 管理データ（1件ごとに1つ） | specbound だけ |
@@ -1175,7 +1175,7 @@ AIエージェントがコマンドを実行する方法は、8.1の最初の指
    !/docs/*.md
    /test-results/
    ```
-4. 同梱の全てのスキル（`SKILL.md` と `references/` の下のファイル）を、`.claude/skills/スキル名/` と `.agents/skills/スキル名/` に書き出す。すでにある場合は、ディレクトリごと同梱のものに置き換える。`.claude/skills/` と `.agents/skills/` の下の、名前が `specbound-` で始まるディレクトリのうち、同梱していないもの（前のバージョンのスキル）は削除する
+4. 同梱の全てのスキル（`SKILL.md` と、`references/` と `scripts/` の下のファイル）を、`.claude/skills/スキル名/` と `.agents/skills/スキル名/` に書き出す。すでにある場合は、ディレクトリごと同梱のものに置き換える。`.claude/skills/` と `.agents/skills/` の下の、名前が `specbound-` で始まるディレクトリのうち、同梱していないもの（前のバージョンのスキル）は削除する
 5. レビュー用のサブエージェントの定義（8.7）を、`.claude/agents/specbound-reviewer.md` に書き出す。すでにある場合は、同梱のものに置き換える。そのため、specbound を新しいバージョンにした後に `init` を実行すると、設定ファイルの `version`、スキル、レビュー用のサブエージェントの定義が新しいバージョンになる
 6. 作成したファイル、書き換えたファイル、削除したディレクトリの一覧と、AIエージェントが次に行うことを出力する。書き出したスキルのファイルとサブエージェントの定義のどれかが `.gitignore` で除外されている場合（書き出した各ファイルのパスを `git check-ignore --no-index` に渡して判定する）は、そのことと、そのパスを `git add -f` で加えることを出力する。`.specbound/` そのものが `.gitignore` で除外されている場合（`git check-ignore --no-index -q .specbound/config.yaml` の終了コードが0の場合）は、そのことと、除外しているパターンを書いた `.gitignore` のパスと行（`git check-ignore --no-index -v .specbound/config.yaml` の出力）と、`.specbound/` を除外しないようにその行を直すことを出力する。続けて、設定ファイルを作成した場合は、作られたファイルをコミットし、プログラムがまだ無いプロジェクトでは置いたスキル `specbound-hearing` を、プログラムがあるプロジェクトでは置いたスキル `specbound-import` を読んで従うことを出力する。設定ファイルがすでにあった場合は、書き換わったファイルをコミットし、`specbound next` を実行して、出力された作業（設計書の生成と、テストケースIDが変わったテストの書き換えなど）を行うことを出力する
 
@@ -1789,6 +1789,19 @@ AIエージェントはこの設計書を読まないため、作業に使う形
 | `references/config.md` | 設定ファイルの書き方（5.4） | `specbound-design`、`specbound-import` |
 | `references/situations.md` | 8.1の指示のうち、CIの設定、担当する機能、ブランチの取り込み、作業を止める区切り、競合についてのもの | 全てのスキル |
 
+AIエージェントの判断が要らず、毎回同じ手順で行う処理は、`scripts/` の次のスクリプトで行う。`SKILL.md` には、どのときにどのスクリプトを実行するかを書く。
+
+| スクリプト | 処理 | 入れるスキル |
+|---|---|---|
+| `scripts/run.mjs 引数...` | specbound を、設定ファイルの `version` のバージョンで実行する。`version` が Semantic Versioning の形式でない場合は、実行せずに終了コード1で終了する。`specbound --version` の結果が `version` と同じ場合は `specbound` を、それ以外の場合は `npx --yes specbound@（version）` を実行する。Windows では、`npx.cmd` を通すと cmd.exe が引数の文字を読み替えるため、`npx.cmd` と同じディレクトリの下にある npm の `npx-cli.js` を Node.js で直接実行する。引数、標準入力、標準出力、終了コードは、そのまま受け渡す。どちらも実行できない場合は、終了コード127で終了する | 全てのスキル |
+| `scripts/commit.mjs ファイル...` | 標準入力からコミットメッセージを受け取る。`specbound next` を実行して変更履歴を記録し、引数のファイルと、`.specbound/` の下と、specbound のスキルのディレクトリ（`.claude/skills/specbound-*` と `.agents/skills/specbound-*`）と、レビュー用のサブエージェントの定義のファイルの変更だけをコミットする。スキルと定義のファイルは、`.gitignore` で除外されていても加える。`specbound next` が失敗し、`.specbound/specs/` の下に変更がある場合は、変更履歴を記録できていないため、コミットせずに終了コード1で終了する | 全てのスキル |
+| `scripts/merge.mjs ブランチ名` | リモートの `origin` に今のブランチがあれば取り込み、続けて、引数のブランチを取り込む（`origin` にあれば `origin` のもの、無ければ手元のもの）。取り込みでは、リベースせずにマージする。コミットしていない変更がある場合と、マージの途中の場合は、何もせずに終了コード1で終了する。Git の競合が起きた場合は、競合したファイルの一覧を出力して終了コード1で終了する。競合を直してコミットした後にもう一度実行すると、残りの取り込みを続ける | 全てのスキル |
+| `scripts/push.mjs` | 今のブランチを `origin` に push する。`origin` が無い場合は push しない | 全てのスキル |
+| `scripts/worktree.mjs` | 今の作業ディレクトリが、`git worktree add` で作ったものなら `additional`、それ以外なら `main` を出力する | 全てのスキル |
+| `scripts/clear-test-results.mjs` | 設定ファイルの `tests.results` に合うファイルを全て削除する。Git で管理しているファイルが含まれる場合は、その一覧を出力し、何も削除せずに終了コード1で終了する | `specbound-implementation`、`specbound-import` |
+
+スクリプトは JavaScript で書き、`node スキルのディレクトリ/scripts/スクリプト名` で実行する。Node.js が無く、specbound の実行ファイルがある環境では、環境変数 `BUN_BE_BUN` を `1` にして、`node` の代わりに `specbound` で実行する（Bun で作った実行ファイルは、この環境変数を付けると、JavaScript のファイルを実行できる）。
+
 2つ以上のスキルに入れるファイルは、specbound のソースコードでは1つだけ持ち、`init` がそれぞれのスキルに書き出す。
 
 | スキル名 | SKILL.md の `description` |
@@ -1803,25 +1816,24 @@ AIエージェントはこの設計書を読まないため、作業に使う形
 
 この節の指示は、レビュー用のサブエージェントには当てはめない。レビュー用のサブエージェントは、8.7の指示の文のとおりに動く。
 
-- specbound のコマンドは、`specbound --version` の結果が `.specbound/config.yaml` の `version` と同じ場合は `specbound` で、それ以外の場合は `npx --yes specbound@設定ファイルのversion` で実行する（`--yes` は、specbound がまだ取得されていない場合に、取得してよいかの確認で止まらないようにするために付ける）。Windows の PowerShell で、実行ポリシーにより `npx.ps1` を読み込めずに `npx` が失敗した場合（英語では `running scripts is disabled on this system`、日本語では「スクリプトの実行が無効になっている」と表示される）は、`npx.cmd --yes specbound@設定ファイルのversion` で実行する。どれも使えない場合は、ユーザーに「specbound を実行できません。Node.js 22 以降を入れるか、specbound の実行ファイルを設定ファイルのバージョン（バージョンの値を書く）にしてください。入れ方は https://github.com/k-nakajima-noa/specbound の README.md の「インストール」にあります」と伝えて作業を止める
-- `.specbound/config.yaml` の `version` が Semantic Versioning の形式（`1.2.0`、`1.2.0-beta.1` など）でない場合は、その値を使ってコマンドを実行せず、作業を止めてユーザーに伝える
+- specbound のコマンドは、`specbound` の代わりに `scripts/run.mjs` で実行する（`specbound next` は `node スキルのディレクトリ/scripts/run.mjs next`）。スクリプトを実行できない場合と、終了コードが127の場合は、ユーザーに「specbound を実行できません。Node.js 22 以降を入れるか、specbound の実行ファイルを設定ファイルのバージョン（バージョンの値を書く）にしてください。入れ方は https://github.com/k-nakajima-noa/specbound の README.md の「インストール」にあります」と伝えて作業を止める
 - 標準入力で渡すJSONと文は、シェルが中身を読み替えない書き方で渡す。bash と zsh では、`<<'EOF'` で始まるヒアドキュメントを使う。PowerShell では、`@'` の行と `'@` の行で囲んだ文字列を `|` で渡す。Windows PowerShell（バージョン 5.1）では、同じコマンドの中で先に `$OutputEncoding = [System.Text.UTF8Encoding]::new($false)` を実行する（既定の設定では、日本語などの ASCII 以外の文字が失われるため）
 - 作業を始めるときと、作業を1つ終えるたびに `specbound next` を実行し、出力された作業を行う。ただし、導入のスキルの手順1〜11の間は、`next` の出力に従わず導入のスキルの手順を進め、手順12から `next` に従う
-- 作業を1つ終えたら、`specbound next` を実行してから（`next` が変更履歴を書き込むため）、作業で変えたファイルと、`.specbound/` の下の変更をコミットする。スキルとサブエージェントの定義は、specbound のスキルのディレクトリ（`.claude/skills/specbound-*` と `.agents/skills/specbound-*`）とレビュー用のサブエージェントの定義のファイル（`.claude/agents/specbound-reviewer.md`）の変更だけをコミットし、ほかのスキルとサブエージェントの定義の変更はコミットしない。これらが `.gitignore` で除外されている場合は、`git add -f` で加える。作業を止めるときも、同じようにコミットしてから止める
-- ユーザーからCIで specbound check を実行する設定を頼まれた場合は、プロジェクトのCIの仕組み（GitHub Actions など）で、次の全てを満たすジョブ `check` を作る：プルリクエストと既定のブランチへの push で実行する。リポジトリの履歴を全て取り出す（GitHub Actions では `actions/checkout` の `fetch-depth: 0`）。ジョブの権限は、リポジトリの内容の読み取りだけにする（GitHub Actions では `permissions` に `contents: read` だけを書く）。Node.js 22 以降を入れる。依存関係をインストールし、テストを実行して JUnit XML を `tests.results` に合う場所に出力する。テストが0件の場合も、テストの手順を失敗にしない（Vitest と Jest では `--passWithNoTests` を付ける）。テストが失敗しても次の手順を実行する（GitHub Actions では `if: always()`）。`.specbound/config.yaml` の `version` を、先頭の BOM、改行の CR、空白とタブ、引用符を除いて取り出し、Semantic Versioning の形式でない場合はジョブを失敗にし、形式に合う場合は、値を `"` で囲んだ変数として渡して `npx --yes specbound@（version） check --allow-incomplete` を実行する。テストをまだ実行できない（プログラムが無い）場合は、依存関係のインストールとテストの実行の手順を入れずに作る（後で加える方法は、実装のスキルの手順4）
+- 作業を1つ終えたら、作業で変えたファイルを引数にして `scripts/commit.mjs` を実行し、コミットする。作業を止めるときも、同じようにコミットしてから止める
+- ユーザーからCIで specbound check を実行する設定を頼まれた場合は、プロジェクトのCIの仕組み（GitHub Actions など）で、次の全てを満たすジョブ `check` を作る：プルリクエストと既定のブランチへの push で実行する。リポジトリの履歴を全て取り出す（GitHub Actions では `actions/checkout` の `fetch-depth: 0`）。ジョブの権限は、リポジトリの内容の読み取りだけにする（GitHub Actions では `permissions` に `contents: read` だけを書く）。Node.js 22 以降を入れる。依存関係をインストールし、テストを実行して JUnit XML を `tests.results` に合う場所に出力する。テストが0件の場合も、テストの手順を失敗にしない（Vitest と Jest では `--passWithNoTests` を付ける）。テストが失敗しても次の手順を実行する（GitHub Actions では `if: always()`）。`node .agents/skills/specbound-implementation/scripts/run.mjs check --allow-incomplete` を実行する。テストをまだ実行できない（プログラムが無い）場合は、依存関係のインストールとテストの実行の手順を入れずに作る（後で加える方法は、実装のスキルの手順4）
 - `next` が「担当外の機能に違反がある」を出力した場合は、次のようにする
   - 違反がある機能が自分の担当する機能なら、その機能の `--function` を付けた `next` に従って直す
   - 担当していない機能なら、まず、担当している機能の側の変更（共有しているOpenAPIのスキーマ、設定ファイル、プログラム）を、違反が起きないように直せるかを確かめ、直せる場合は直す
   - 担当していない機能の処理仕様ファイル、テスト、プログラムのどれかを変えないと直せない場合は、作業を止め、どの機能にどの違反があり、担当している機能のどの変更で起きたか、その機能のどのファイルをどう変える必要があるかをユーザーに伝える
 - ユーザーへの返答は、ユーザーの言語で書く
 - 処理仕様ファイルの文（`name`、`summary`、`note`、`text`、`reason`、`manual`）、OpenAPIの `summary`、`description`、`title`、DBのコメント、`database.logical_names`、決定内容の文章、質問文は、設定ファイルの `language` の言語で書く
-- 1つの機能は、1つのAIエージェントだけが担当する。ユーザーから担当する機能を伝えられたAIエージェントは、その機能だけを担当し、`specbound next --function 機能ID` で作業を出す。担当する機能を2つ以上伝えられた場合は、機能ごとに `--function` を付けて `next` を実行する。担当する機能を伝えられていないAIエージェントは、全ての機能を担当し、`specbound next` で作業を出す。ただし、今の作業ディレクトリが `git worktree add` で作った作業ディレクトリ（`git rev-parse --path-format=absolute --git-dir --git-common-dir` が出力する2行が異なる）で、担当する機能を伝えられていない場合は、作業を始める前に、担当する機能をユーザーに聞く
+- 1つの機能は、1つのAIエージェントだけが担当する。ユーザーから担当する機能を伝えられたAIエージェントは、その機能だけを担当し、`specbound next --function 機能ID` で作業を出す。担当する機能を2つ以上伝えられた場合は、機能ごとに `--function` を付けて `next` を実行する。担当する機能を伝えられていないAIエージェントは、全ての機能を担当し、`specbound next` で作業を出す。ただし、今の作業ディレクトリが `git worktree add` で作った作業ディレクトリ（`scripts/worktree.mjs` が `additional` を出力する）で、担当する機能を伝えられていない場合は、作業を始める前に、担当する機能をユーザーに聞く
 - 担当する機能を伝えられたAIエージェントは、担当していない機能の処理仕様ファイル、テスト、プログラム（その機能だけが使うもの）を変更しない（`specbound generate` が書き換える詳細設計書は除く）。`run` で呼び出す担当外の機能のプログラムが無いためにテストが成功しない場合も、作業を止め、どの機能のプログラムが必要かをユーザーに伝える。変更が必要になった場合は、作業を止めてユーザーに伝える。どの worktree がどの機能を担当しているかは specbound からは分からないため、この指示で防ぐ。`run` で呼び出す担当外の機能に `steps` が無い（チェック項目18の未完了）ために先に進めない場合も、作業を止め、どの機能の `steps` が必要かをユーザーに伝える。要件定義、非機能要件・共通仕様の定義、機能一覧の作成、データ設計の確認項目を記録し直す必要が出た場合（テーブルやカラムを加える場合を含む）と、`next` がシステム全体の作業（質問、決定、違反の修正など）を出力した場合も、自分では行わずに作業を止め、何をどう変える必要があるかをユーザーに伝える。ただし、システム全体の作業のうち「違反を直す」と「テストかプログラムを直す」で、その原因が、担当する機能の作業で自分が変えたファイル（担当する機能のOpenAPIのオペレーション、自分が変えたプログラムなど）にある場合は、自分で直す
 - ユーザーから既定のブランチ（main など）か、ほかのブランチの最新の内容を取り込むよう頼まれた場合は、次の順に行う。手順1と2は、`next` が出力する作業を行う前に行う。Git の競合が起きた場合は、下の「Git の競合が起きた場合」のとおりに直してから、マージのコミットを作る
-  1. コミットしていない変更がある場合は、先に `specbound next` を実行して変更履歴を記録し（出力された作業は、この時点では行わない）、コミットする。変更履歴を記録しないまま取り込むと、取り込んだ側の変更と合わせて1つの変更として記録され、処理仕様ファイルの競合を見つけられないため。specbound を実行できない場合（GitHub Releases の実行ファイルが設定ファイルと違うバージョンで、`npx` も使えない場合）は、`.specbound/specs/` の下に変更が無ければそのままコミットし、変更があれば作業を止めてユーザーに伝える。リモートの `origin` に今のブランチがある場合（`git ls-remote --exit-code --heads origin 今のブランチ名` の終了コードが0の場合）は、`git pull --no-rebase origin 今のブランチ名` で `origin` 側の変更を取り込む
-  2. 頼まれたブランチを取り込む。リモートの `origin` があり、そこにそのブランチがある場合（`git ls-remote --exit-code --heads origin 取り込むブランチ名` の終了コードが0の場合）は `git pull --no-rebase origin 取り込むブランチ名`、それ以外の場合は `git merge --no-ff 取り込むブランチ名` で取り込む
+  1. コミットしていない変更がある場合は、先に `scripts/commit.mjs` でコミットする。変更履歴を記録しないまま取り込むと、取り込んだ側の変更と合わせて1つの変更として記録され、処理仕様ファイルの競合を見つけられないため。`scripts/commit.mjs` が、変更履歴を記録できずに終了した場合は、作業を止めてユーザーに伝える
+  2. `scripts/merge.mjs 取り込むブランチ名` を実行する。Git の競合を直した場合は、直したファイルを引数にして `scripts/commit.mjs` でコミットし、もう一度 `scripts/merge.mjs` を実行する
   3. 実装のスキルの手順4のとおりにテストを実行し直す（テスト結果は Git で管理しないため、取り込んだ変更を反映した結果にする）
-  4. `specbound next` に従い、出力された作業を全て行う。ユーザーから作業を止める区切りを伝えられている場合は、その区切りまで行う。作業を終えたら、リモートの `origin` がある場合（`git remote get-url origin` の終了コードが0の場合）は、今のブランチが `origin` にあれば `git push`、無ければ `git push -u origin 今のブランチ名` で push する。`origin` が無い場合は push しない
+  4. `specbound next` に従い、出力された作業を全て行う。ユーザーから作業を止める区切りを伝えられている場合は、その区切りまで行う。作業を終えたら、`scripts/push.mjs` を実行する
 - ユーザーから作業を止める区切り（例：基本設計書を生成してコミットしたら止める）を伝えられた場合は、その区切りで作業を止め、止めたことをユーザーに伝える。区切りに `specbound check` のコマンドの成功が入っている場合は、ユーザーが頼んだ作業と、そのコマンドの違反を直すのに要る作業（違反を直すために `context` が要る機能の設計レビューなど）だけを `next` の順に行い（その作業がある機能が `next` の出力に無い場合は、その機能の `--function` を付けた `next` で作業を出す）、作業を1つ終えるたびに、実装のスキルの手順4のとおりにテストを実行してからそのコマンドを実行し、区切りの全ての条件を満たした時点で止める。ユーザーが頼んだ作業が `next` の出力に無い場合は、次の時点で、`next` の残りの作業より先に行う。決定事項を使わない作業（CI の設定を作るなど）は、最初に行う。決定事項を使う作業（複数の機能が使う仕組みを作る、テストの結果を JUnit XML で出力する設定を作るなど）は、その作業に使う決定事項（機能IDを付けない `specbound context` が出力するもの）が全て記録された後、`next` の機能ごとの作業より先に行う。導入のスキルで導入している場合は、導入のスキルの手順12に入った後に行う。止める前に `specbound next` を実行し、「`specbound generate` を実行する」が出力された場合は実行してから、コミットして止める
 - 決定事項の競合が出力された場合
   - 競合した全ての決定事項の決定者がAIエージェントの場合は、全ての決定事項を見比べて決め直し、`specbound decide` で記録する
@@ -1879,7 +1891,7 @@ AIエージェントはこの設計書を読まないため、作業に使う形
 1. `specbound context 機能ID` で、その機能に関係する部分だけを読む
 2. 認証、ログなど、複数の機能が使う仕組みがまだ無い場合は、機能IDを付けない `specbound context` が出力した決定事項に従って先に作る。プログラムの言語、フレームワーク、テストツールがまだ決まっていない場合は、このときに決定事項に合うものを選び、テストの結果を JUnit XML で `tests.results` に合う場所に出力する設定も作る。ユーザーから、詳細設計の前に複数の機能が使う仕組みを作るよう頼まれた場合も、同じように作る
 3. プログラムとテストコードを作る。テストケースIDは、テストをまとめるブロックの名前ではなく、テスト1つ1つの名前に含める（JUnit XML の `testcase` の `name` 属性に入るようにするため）。1つのテストケースを1つのテストにする。前提条件の行は、DBが値を決めるカラムも前提条件の値を指定して登録し（前提条件で「DBが決めた値」としたカラムだけは指定しない）、その後にDBが決める値が前提条件の値と重ならないようにする（PostgreSQL では、`GENERATED ALWAYS AS IDENTITY` のカラムに値を指定するときは `INSERT` に `OVERRIDING SYSTEM VALUE` を付け、登録した後に、前提条件の値の最大値がシーケンスの次に採番する値以上の場合は、`setval` でシーケンスの値をその最大値にする）。実行手順が「1回実行」でないテストケースは、実行手順のとおりに機能を実行するテストにする。`manual` の実行経路は、`context` が出力したテストケースIDの接頭辞を使い、`機能ID#custom-16進数-説明`（`説明` は英数字と `_` だけ）の形式のIDでテストを書く
-4. 設定ファイルの `tests.results` に合うファイルを全て削除してから、プロジェクトの全てのテストを実行し、テストの結果を JUnit XML で `tests.results` に合う場所に保存する。テストツールが JUnit XML を直接出力できない場合は、JUnit XML に変換するツールを使う。リポジトリに specbound check を実行する CI の設定があり、その設定に依存関係のインストールとテストの実行（JUnit XML の出力を含む）の手順が無い場合は、全てのスキルに入れる指示の、CI の設定を頼まれた場合の条件のとおりに加える
+4. `scripts/clear-test-results.mjs` で前のテスト結果を削除してから、プロジェクトの全てのテストを実行し、テストの結果を JUnit XML で `tests.results` に合う場所に保存する。テストツールが JUnit XML を直接出力できない場合は、JUnit XML に変換するツールを使う。リポジトリに specbound check を実行する CI の設定があり、その設定に依存関係のインストールとテストの実行（JUnit XML の出力を含む）の手順が無い場合は、全てのスキルに入れる指示の、CI の設定を頼まれた場合の条件のとおりに加える
 5. `next` が出力した作業に対応する。設計に無いテストケースIDのテストは、削除するか、新しいテストケースIDのテストに書き換える。テストかプログラムを直したら、手順4のとおりにテストを実行し直す。出力されなくなるまで繰り返す
 6. テストコードレビューの結果がNGの場合は、NGの理由に従ってテストを直し、手順4のとおりにテストを実行し直す。テストコードレビューの対象は、そのテストケースの内容（`manual` の実行経路では、その実行経路）と、そのテストケースIDかテストケースIDの接頭辞を含むテストのファイルとする。直した箇所が対象に含まれない場合（テストケースIDを含まない共通の準備処理のファイルなど）と、NGの理由に直す箇所が無いと判断した場合は、直した内容かその判断の理由を付けて `specbound review 対象 rerequest` を実行する（理由は標準入力で渡す）。レビューの対象に含まれないファイルを直した場合は、`--file パス` で直したファイルを指定する。対象の中と外の両方を直す場合は、先に対象の外のファイルを直して `--file` 付きで `rerequest` を記録してから、対象の中を直す。担当外の機能のファイルを別の作業ディレクトリで直してもらい、取り込んだ後もNGが有効な場合は、取り込んだ変更の内容を理由に付け、そのファイルを `--file` で指定して `rerequest` を実行する。`next` の出力の「確認項目に当たらない質問と回答」に、そのNGについての回答がすでにある場合は、質問せずに、回答のIDと回答の内容を理由に付けて `rerequest` を実行する。やり直しの依頼の後に再びNGになった場合は、NGの理由に従って直せるなら直し（直した箇所がレビューの対象に含まれない場合は、直した内容を理由に付け、`--file` で直したファイルを指定して `rerequest` を実行する）、直す箇所が無いと判断した場合は、NGの理由と自分の判断を示して `specbound ask` でユーザーに質問する。回答でテストを直すことになった場合は直して手順4のとおりにテストを実行し直し、直さない場合は、回答のIDと回答の内容を理由に付けて `rerequest` を実行する
 7. 設計と異なる実装が必要になった場合は、次のようにする
@@ -1935,9 +1947,9 @@ model: inherit
 ```
 You review a specbound design or test code. The request you receive is "<function ID> design" or "<function ID> test".
 
-1. Run specbound as follows. Print .specbound/config.yaml with a shell command and read its version value. If the output of "specbound --version" is the same as that value, run "specbound". Otherwise, run "npx --yes specbound@<version>". In Windows PowerShell, if npx fails because running scripts is disabled, use "npx.cmd" instead of "npx". In steps 2 and 5, use the command you chose here in place of "specbound". If none of them works, reply with the error message and stop.
+1. In steps 2 and 5, run "node .agents/skills/specbound-review/scripts/run.mjs" from the root of the repository in place of "specbound". If Node.js is not installed, set the environment variable BUN_BE_BUN to 1 and use "specbound" in place of "node". If neither works, reply with the error message and stop.
 2. Run "specbound review <function ID> show <design or test>".
-3. Apart from step 1, use only the output of the command in step 2. Do not open any other file, do not change any file, and do not run any command other than the commands in steps 1, 2, and 5.
+3. Use only the output of the command in step 2. Do not open any other file, do not change any file, and do not run any command other than the commands in steps 2 and 5.
 4. Judge every target listed in the output by every check in the output.
 5. For each target, run "specbound review <target> ok" or "specbound review <target> ng", and pass the reason through standard input in a form that the shell does not expand: a here-document that starts with <<'EOF' in bash and zsh, or a single-quoted here-string (@' ... '@) piped to the command in PowerShell. In Windows PowerShell 5.1, first run "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)" in the same command. For ng, write in the reason which sentence or code should be changed and how. For ok, write in the reason what you checked. Write each reason in the language given at the end of the output.
 6. Reply with the target, the result, and the reason of every result you recorded.
@@ -1947,7 +1959,7 @@ You review a specbound design or test code. The request you receive is "<functio
 
 ### 9.1 開発言語
 
-TypeScript で開発し、Bun で各OS向けの単一の実行ファイルにする。PostgreSQL（PGlite）、SQLite（Bun に組み込まれたもの）、SMTソルバー（Z3）を実行ファイルに含め、Node.js などをインストールしていない環境でも実行できるようにする。PGlite と Z3 は、既定の方法ではファイルのパスから wasm などを読み込むため、そのままでは実行ファイルの中のファイルが見つからずに失敗する。そのため、次のとおりに作る。
+TypeScript で開発し、Bun（`bun build --compile`）で各OS向けの単一の実行ファイルにする。PostgreSQL（PGlite）、SQLite（Bun に組み込まれたもの）、SMTソルバー（Z3）を実行ファイルに含め、Node.js などをインストールしていない環境でも実行できるようにする。PGlite と Z3 は、既定の方法ではファイルのパスから wasm などを読み込むため、そのままでは実行ファイルの中のファイルが見つからずに失敗する。そのため、次のとおりに作る。
 
 - PGlite：`@electric-sql/pglite` のパッケージの `dist` ディレクトリにある `pglite.wasm`、`initdb.wasm`、`pglite.data` を、そのファイルへの相対パスを指定した `import … with { type: 'file' }` で実行ファイルに埋め込む。`WebAssembly.compile` した2つの wasm を `pgliteWasmModule` と `initdbWasmModule` に、`pglite.data` を Blob にしたものを `fsBundle` に渡して、`PGlite.create` で作る
 - PGlite の拡張：同じ `dist` ディレクトリにある拡張のファイル（`uuid-ossp.tar.gz` など）も同じ方法で埋め込む。DDLに `CREATE EXTENSION` がある場合は、その拡張のファイルを OS の一時ディレクトリに書き出し、`name` と、そのファイルの file URL を `bundlePath` として返す `setup` を持つオブジェクトを、`PGlite.create` の `extensions` に渡す（PGlite は拡張のファイルを OS のファイルとして読むため、実行ファイルの中のファイルを直接は読めない）
@@ -1961,7 +1973,7 @@ TypeScript で開発し、Bun で各OS向けの単一の実行ファイルにす
 | SQLiteのDDLの実行 | Bun に組み込まれた SQLite（`bun:sqlite`） |
 | MySQLのDDLの解析 | node-sql-parser |
 | OpenAPIの検証と `$ref` の展開 | @apidevtools/swagger-parser |
-| YAMLの解析 | yaml |
+| YAMLの解析 | yaml（`scripts/clear-test-results.mjs` では、`bun build` で1つのファイルにまとめて含める） |
 | JSON Schema の検証 | Ajv |
 | JUnit XML の解析 | saxes |
 | 制約を満たす値の算出 | z3-solver |
