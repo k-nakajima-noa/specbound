@@ -1,0 +1,1 @@
+{ "private": true, "type": "module", "scripts": { "build": "bun build clear.src.mjs --target=node --outfile=scripts/clear-test-results.mjs", "test": "node --test --test-reporter=spec test.mjs" }, "devDependencies": { "bun": "1.4.4", "yaml": "2.9.1" } }
