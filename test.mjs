@@ -97,3 +97,11 @@ for (const shell of win ? ['powershell', 'pwsh', 'bash'] : ['bash', ...(process.
   const r = sh(program, ps ? ['-NoProfile', '-Command', command] : ['-c', command], dir);
   assert.equal(r.status, 3, r.stderr); assert.equal(r.stdout.replace(/\r/g, '').split('\n').slice(1).join('\n').trimEnd(), TEXT);
 });
+if (win) test('Windows PowerShell 5.1 は、文字の設定を変えないと日本語を失う', () => {
+  const r = sh('powershell', ['-NoProfile', '-Command', "'在庫' | node .claude/skills/specbound-design/scripts/run.mjs echo"], repo());
+  assert.ok(!r.stdout.includes('在庫')); assert.match(r.stdout, /\?\?/);
+});
+test('サブフォルダーから実行しても、引数のファイルを正しくコミットする', () => {
+  const dir = repo(); put(dir, 'src/a.ts', '1'); const r = spawnSync(process.execPath, ['../.claude/skills/specbound-design/scripts/commit.mjs', 'a.ts'], { cwd: path.join(dir, 'src'), env: withExe, input: 'x', encoding: 'utf8' });
+  ok(r); assert.match(ok(sh('git', ['show', '--name-only', '--format=', 'HEAD'], dir)), /src\/a\.ts/);
+});
